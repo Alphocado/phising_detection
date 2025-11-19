@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Email Phishing Detector</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        .phishing-alert { 
+            background-color: #f8d7da; 
+            border-color: #f5c6cb; 
+            color: #721c24;
+        }
+        .legitimate-alert { 
+            background-color: #d1edff; 
+            border-color: #b8daff; 
+            color: #0c5460;
+        }
+        .feature-box { 
+            background-color: #f8f9fa; 
+            border-radius: 5px; 
+            padding: 10px; 
+            margin-bottom: 8px; 
+            font-size: 0.85em; 
+            border-left: 4px solid #007bff;
+        }
+        .probability-bar { 
+            height: 20px; 
+            background-color: #e9ecef; 
+            border-radius: 10px; 
+            overflow: hidden; 
+            margin-bottom: 5px;
+        }
+        .probability-fill { 
+            height: 100%; 
+            transition: width 0.5s ease; 
+        }
+        .model-badge { 
+            background-color: #28a745; 
+            color: white; 
+            padding: 4px 12px; 
+            border-radius: 15px; 
+            font-size: 0.75em; 
+            font-weight: bold;
+        }
+        .required-field::after {
+            content: " *";
+            color: #dc3545;
+        }
+    </style>
+</head>
+<body>
+    <div class="container mt-4">
+        <div class="row">
+            <div class="col-md-8 mx-auto">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h1 class="text-center mb-0">🔍 Email Phishing Detector</h1>
+                    <span class="model-badge">AI Model</span>
+                </div>
+                <p class="text-center text-muted mb-4">Deteksi email phishing menggunakan machine learning</p>
+                
+                <!-- Form Section -->
+                <div class="card shadow-sm">
+                    <div class="card-header bg-primary text-white">
+                        <h5 class="card-title mb-0">📧 Input Data Email</h5>
+                    </div>
+                    <div class="card-body">
+                        <form id="predictionForm">
+                            <div class="mb-3">
+                                <label for="subject" class="form-label required-field">Subject Email</label>
+                                <input type="text" class="form-control" id="subject" name="subject" required
+                                       placeholder="Contoh: Urgent - Verify Your Account">
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label for="sender_email" class="form-label required-field">Email Pengirim</label>
+                                <input type="email" class="form-control" id="sender_email" name="sender_email" required
+                                       placeholder="contoh@domain.com">
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label for="email_body" class="form-label required-field">Isi Email</label>
+                                <textarea class="form-control" id="email_body" name="email_body" required
+                                          rows="4" placeholder="Tulis konten email lengkap disini..."></textarea>
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label for="urls" class="form-label">URL dalam Email</label>
+                                <textarea class="form-control" id="urls" name="urls" 
+                                          rows="2" placeholder="https://example.com, http://another-site.com"></textarea>
+                                <div class="form-text">Pisahkan multiple URL dengan koma</div>
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label class="form-label">Attachment</label>
+                                <div>
+                                    <div class="form-check form-check-inline">
+                                        <input class="form-check-input" type="radio" name="has_attachments" id="no_attachment" value="0" checked>
+                                        <label class="form-check-label" for="no_attachment">Tidak Ada</label>
+                                    </div>
+                                    <div class="form-check form-check-inline">
+                                        <input class="form-check-input" type="radio" name="has_attachments" id="has_attachment" value="1">
+                                        <label class="form-check-label" for="has_attachment">Ada Attachment</label>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <button type="submit" class="btn btn-primary w-100 py-2 fw-bold" id="analyzeBtn">
+                                <span class="spinner-border spinner-border-sm d-none" id="spinner"></span>
+                                <span id="buttonText">🔍 Analisis dengan AI Model</span>
+                            </button>
+                        </form>
+                    </div>
+                </div>
+                
+                <!-- Results Section -->
+                <div id="results" class="mt-4 d-none">
+                    <div class="card shadow-sm">
+                        <div class="card-header bg-light">
+                            <h5 class="card-title mb-0">📊 Hasil Analisis Model</h5>
+                        </div>
+                        <div class="card-body">
+                            <div id="predictionResult"></div>
+                            <div id="confidenceSection" class="mt-3"></div>
+                            <div id="featuresSection" class="mt-4"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.getElementById('predictionForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const analyzeBtn = document.getElementById('analyzeBtn');
+            const spinner = document.getElementById('spinner');
+            const buttonText = document.getElementById('buttonText');
+            
+            // Show loading
+            spinner.classList.remove('d-none');
+            buttonText.textContent = ' Menganalisis...';
+            analyzeBtn.disabled = true;
+            
+            try {
+                const formData = new FormData(this);
+                
+                // Validasi client-side
+                const subject = formData.get('subject');
+                const sender = formData.get('sender_email');
+                const body = formData.get('email_body');
+                
+                if (!subject.trim() || !sender.trim() || !body.trim()) {
+                    throw new Error('Harap isi semua field yang wajib');
+                }
+                
+                const response = await fetch('/predict', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.error || `Error ${response.status}`);
+                }
+                
+                const result = await response.json();
+                displayResults(result);
+                
+            } catch (error) {
+                alert('❌ ' + error.message);
+                console.error('Error:', error);
+            } finally {
+                spinner.classList.add('d-none');
+                buttonText.textContent = '🔍 Analisis dengan AI Model';
+                analyzeBtn.disabled = false;
+            }
+        });
+        
+        function displayResults(result) {
+            const resultsDiv = document.getElementById('results');
+            const predictionResult = document.getElementById('predictionResult');
+            const confidenceSection = document.getElementById('confidenceSection');
+            const featuresSection = document.getElementById('featuresSection');
+            
+            resultsDiv.classList.remove('d-none');
+            
+            // PERBAIKAN: Pastikan mapping prediction benar
+            const isPhishing = result.prediction === 'PHISHING';
+            const alertClass = isPhishing ? 'phishing-alert' : 'legitimate-alert';
+            const icon = isPhishing ? '🚨' : '✅';
+            
+            // Pesan berdasarkan hasil
+            let advice, title;
+            if (isPhishing) {
+                title = 'PHISHING DETECTED!';
+                advice = '<strong>Hati-hati!</strong> Email ini memiliki karakteristik phishing. Jangan klik link, download attachment, atau berikan informasi pribadi.';
+            } else {
+                title = 'EMAIL LEGITIMATE';
+                advice = 'Email ini terlihat aman. Tetap waspada dan verifikasi keaslian pengirim jika ragu-ragu.';
+            }
+            
+            predictionResult.innerHTML = `
+                <div class="alert ${alertClass}">
+                    <div class="d-flex align-items-center">
+                        <span style="font-size: 1.5em; margin-right: 10px;">${icon}</span>
+                        <div>
+                            <h4 class="alert-heading mb-2">${title}</h4>
+                            <p class="mb-2">Tingkat kepercayaan: <strong>${(result.confidence * 100).toFixed(1)}%</strong></p>
+                            <p class="mb-0">${advice}</p>
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            // PERBAIKAN: Confidence section dengan progress bar yang lebih jelas
+            confidenceSection.innerHTML = `
+                <h6>📈 Probabilitas Model:</h6>
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="fw-bold text-success">Legitimate</span>
+                        <span class="fw-bold">${(result.legitimate_probability * 100).toFixed(1)}%</span>
+                    </div>
+                    <div class="probability-bar">
+                        <div class="probability-fill bg-success" style="width: ${result.legitimate_probability * 100}%"></div>
+                    </div>
+                </div>
+                <div>
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="fw-bold text-danger">Phishing</span>
+                        <span class="fw-bold">${(result.phishing_probability * 100).toFixed(1)}%</span>
+                    </div>
+                    <div class="probability-bar">
+                        <div class="probability-fill bg-danger" style="width: ${result.phishing_probability * 100}%"></div>
+                    </div>
+                </div>
+            `;
+            
+            // Features section dengan styling lebih baik
+            let featuresHtml = '<h6>🔍 Fitur yang Dianalisis:</h6><div class="row">';
+            const features = result.features_used;
+            
+            const featureLabels = {
+                'body_length': '📝 Panjang Email',
+                'subject_length': '📋 Panjang Subject', 
+                'url_count': '🔗 Jumlah URL',
+                'has_attachments': '📎 Attachment',
+                'suspicious_words': '⚠️ Kata Mencurigakan',
+                'urgent_subject': '⏰ Subject Urgent',
+                'suspicious_urls': '🚩 URL Mencurigakan',
+                'suspicious_sender': '👤 Pengirim Mencurigakan'
+            };
+            
+            // Urutkan features untuk tampilan yang konsisten
+            const orderedFeatures = [
+                'suspicious_words', 'urgent_subject', 'suspicious_urls', 'suspicious_sender',
+                'url_count', 'has_attachments', 'subject_length', 'body_length'
+            ];
+            
+            orderedFeatures.forEach(key => {
+                if (features[key] !== undefined) {
+                    const label = featureLabels[key] || key;
+                    const value = features[key];
+                    const valueDisplay = typeof value === 'number' ? 
+                        (key.includes('length') ? `${value} karakter` : value) : value;
+                    
+                    featuresHtml += `
+                        <div class="col-md-6 mb-2">
+                            <div class="feature-box">
+                                <div class="fw-bold">${label}</div>
+                                <div>${valueDisplay}</div>
+                            </div>
+                        </div>
+                    `;
+                }
+            });
+            
+            featuresHtml += '</div>';
+            featuresSection.innerHTML = featuresHtml;
+            
+            // Smooth scroll ke results
+            resultsDiv.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        
+        // Prefill contoh data untuk testing - PERBAIKAN: contoh yang lebih jelas
+        document.addEventListener('DOMContentLoaded', function() {
+            // Contoh data phishing yang jelas
+            document.getElementById('subject').value = 'URGENT: Verify Your Bank Account Immediately';
+            document.getElementById('sender_email').value = 'security@bank-verify-now.com';
+            document.getElementById('email_body').value = 'Dear customer, we detected suspicious activity on your account. Your account will be suspended within 24 hours if you do not verify your identity immediately. Click the link below to secure your account now:';
+            document.getElementById('urls').value = 'http://bit.ly/secure-bank-now, http://192.168.1.1/login';
+            
+            // Focus ke subject field
+            document.getElementById('subject').focus();
+        });
+    </script>
+</body>
+</html>

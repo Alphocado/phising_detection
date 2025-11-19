@@ -1,0 +1,23 @@
+# Python
+*.pyc
+__pycache__/
+.env
+venv/
+env/
+.Python
+
+# Logs
+predictions_log.jsonl
+
+# Models / large files (if using LFS, keep models in models/)
+models/*.pkl
+
+# Jupyter
+.ipynb_checkpoints
+
+# OS
+.DS_Store
+Thumbs.db
+
+# archive (optional)
+archive/
